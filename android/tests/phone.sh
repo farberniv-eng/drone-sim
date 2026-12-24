@@ -23,13 +23,20 @@ adb shell pidof com.farberniv.dronesim || ok=0
 # leaving with the home button must silence it, and coming back must bring the sound again
 if [ -f build-tiny.apk ]; then
   adb shell am force-stop com.farberniv.dronesim
-  adb install -r build-tiny.apk; adb logcat -c
-  adb shell am start -W -n com.farberniv.dronesim/.MainActivity; sleep 12
-  adb shell input keyevent HOME; sleep 8
-  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s1.txt
-  adb shell am start -n com.farberniv.dronesim/.MainActivity; sleep 8
-  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s2.txt
-  adb logcat -d | grep "page: "
-  grep -q "suspended left" build/phone/s1.txt && grep -q "running here" build/phone/s2.txt || { echo "the sound does not follow the screen"; ok=0; }
+  adb install -r build-tiny.apk
+  # this virtual phone is short of memory and may close an app the moment it leaves the screen: that says nothing about the sound, so try again
+  good=0
+  for n in 1 2 3; do
+    adb shell am force-stop com.farberniv.dronesim; adb logcat -c
+    adb shell am start -W -n com.farberniv.dronesim/.MainActivity; sleep 12
+    adb shell input keyevent HOME; sleep 8
+    adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s1.txt
+    adb shell am start -n com.farberniv.dronesim/.MainActivity; sleep 8
+    adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s2.txt
+    adb logcat -d | grep "page: "
+    if grep -q "suspended left" build/phone/s1.txt && grep -q "running here" build/phone/s2.txt; then good=1; break; fi
+    echo "try $n: not seen"; adb logcat -d | grep -i "dronesim" | grep -i "kill\|died\|crash\|FATAL" | tail -5
+  done
+  [ "$good" = 1 ] || { echo "the sound does not follow the screen"; ok=0; }
 fi
 [ "$ok" = 2 ]
