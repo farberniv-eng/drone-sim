@@ -34,6 +34,8 @@ import java.io.IOException;
 
 /** The simulator in a full screen page, plus the one thing a page cannot do: read the remote through its upper socket. It only listens. */
 public final class MainActivity extends Activity {
+    /** is the app on the screen now */
+    private boolean shown;
     private static final String TAG = "DroneSim";
     private static final String ASK = "com.farberniv.dronesim.USB";
     private static final String HOME = "https://sim.local/";
@@ -176,6 +178,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        shown = true;
         web.onResume();
         web.evaluateJavascript("self.appSleep&&appSleep(false)", null);
         full();
@@ -184,8 +187,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        web.evaluateJavascript("self.appSleep&&appSleep(true)", null);
-        web.onPause();
+        shown = false;
+        // the page has to hear it before it is put to sleep, or the sound goes on until the player is back
+        web.evaluateJavascript("self.appSleep&&appSleep(true)", r -> {
+            if (!shown && !isDestroyed()) web.onPause();
+        });
         super.onPause();
     }
 
