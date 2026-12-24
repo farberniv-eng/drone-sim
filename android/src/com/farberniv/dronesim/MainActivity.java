@@ -177,12 +177,14 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("self.appSleep&&appSleep(false)", null);
         full();
         if (state != ASKING) connect();
     }
 
     @Override
     protected void onPause() {
+        web.evaluateJavascript("self.appSleep&&appSleep(true)", null);
         web.onPause();
         super.onPause();
     }

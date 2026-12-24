@@ -18,5 +18,14 @@ done
 sleep 5
 adb exec-out screencap -p > build/phone/screen.png
 grep "DroneSim" build/phone/log.txt | tail -20
+# leaving with the home button must silence it, and coming back must bring the sound again
+if grep -q "page: ready" build/phone/log.txt; then
+  adb shell input tap 1200 540; sleep 6
+  adb shell input keyevent HOME; sleep 8
+  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s1.txt
+  adb shell am start -n com.farberniv.dronesim/.MainActivity; sleep 8
+  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s2.txt
+  grep -q suspended build/phone/s1.txt && grep -q running build/phone/s2.txt || { echo "the sound does not follow the screen"; ok=0; }
+fi
 adb shell pidof com.farberniv.dronesim || ok=0
 [ "$ok" = 2 ]
