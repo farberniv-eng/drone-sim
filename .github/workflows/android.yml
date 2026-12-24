@@ -16,6 +16,9 @@ jobs:
         run: |
           mkdir -p /tmp/t && javac -encoding UTF-8 -d /tmp/t android/src/com/farberniv/dronesim/Sticks.java android/tests/SticksTest.java
           java -cp /tmp/t com.farberniv.dronesim.SticksTest
+      - name: Keep the same signing key, so an update installs over the old app
+        uses: actions/cache@v4
+        with: {path: android/test.keystore, key: test-keystore-1}
       - name: Build
         env: {VERSION: '${{ github.run_number }}'}
         run: android/build.sh

@@ -7,10 +7,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.hardware.usb.UsbAccessory;
+import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.view.View;
@@ -43,6 +46,20 @@ public final class MainActivity extends Activity {
     private volatile String name = "";
     private ParcelFileDescriptor fd;
     private Thread reader;
+    private volatile String event = "-", head = "-", seen = "";
+    private final Handler clock = new Handler(Looper.getMainLooper());
+
+    /** a remote that shows up without an announcement is still picked up; a new one is asked about only once */
+    private final Runnable watch = new Runnable() {
+        @Override
+        public void run() {
+            UsbAccessory a = remote();
+            String now = a == null ? "" : a.getManufacturer() + "/" + a.getModel();
+            if (a != null && state == NONE && (usb.hasPermission(a) || !now.equals(seen))) connect();
+            seen = now;
+            clock.postDelayed(this, 1500);
+        }
+    };
 
     private final BroadcastReceiver ear = new BroadcastReceiver() {
         @Override
@@ -53,7 +70,9 @@ public final class MainActivity extends Activity {
             } else if (ASK.equals(i.getAction())) {
                 if (state == ASKING) state = NONE;
                 UsbAccessory a = remote();
-                if (a != null && usb.hasPermission(a)) open(a);
+                boolean yes = a != null && usb.hasPermission(a);
+                event = yes ? "permission yes" : "permission no";
+                if (yes) open(a);
             }
         }
     };
@@ -69,6 +88,7 @@ public final class MainActivity extends Activity {
         else registerReceiver(ear, f);
         page();
         connect();
+        clock.postDelayed(watch, 1500);
     }
 
     private void page() {
@@ -159,6 +179,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(ear);
+        clock.removeCallbacks(watch);
         close();
         web.destroy();
         super.onDestroy();
@@ -173,8 +194,9 @@ public final class MainActivity extends Activity {
 
     private UsbAccessory remote() {
         UsbAccessory[] l = usb.getAccessoryList();
-        if (l != null) for (UsbAccessory a : l) if ("DJI".equalsIgnoreCase(a.getManufacturer())) return a;
-        return null;
+        if (l == null || l.length == 0) return null;
+        for (UsbAccessory a : l) if ("DJI".equalsIgnoreCase(a.getManufacturer())) return a;
+        return l[0];
     }
 
     private void connect() {
@@ -200,6 +222,7 @@ public final class MainActivity extends Activity {
             fd = usb.openAccessory(a);
         } catch (RuntimeException e) {
             Log.w(TAG, "open", e);
+            event = "open: " + e.getClass().getSimpleName();
             fd = null;
         }
         if (fd == null) {
@@ -207,6 +230,8 @@ public final class MainActivity extends Activity {
             return;
         }
         sticks.clear();
+        head = "-";
+        event = "opened";
         state = OPEN;
         final ParcelFileDescriptor mine = fd;
         reader = new Thread(() -> listen(mine), "remote");
@@ -217,11 +242,51 @@ public final class MainActivity extends Activity {
     private void listen(ParcelFileDescriptor mine) {
         byte[] b = new byte[16384];
         try (FileInputStream in = new FileInputStream(mine.getFileDescriptor())) {
-            for (int n; fd == mine && (n = in.read(b)) >= 0; ) sticks.feed(b, n);
+            for (int n; fd == mine && (n = in.read(b)) >= 0; ) {
+                if ("-".equals(head) && n > 0) head = hex(b, Math.min(n, 24));
+                sticks.feed(b, n);
+            }
         } catch (IOException e) {
             Log.i(TAG, "remote is gone: " + e.getMessage());
+            event = "read: " + e.getMessage();
         }
         if (fd == mine) state = NONE;
+    }
+
+    private static String hex(byte[] b, int n) {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < n; i++) s.append(String.format("%02x ", b[i] & 255));
+        return s.toString();
+    }
+
+    /** what the phone says about its plug, to be read off a photo of the screen when the remote does not connect */
+    private String report() {
+        Intent s = registerReceiver(null, new IntentFilter("android.hardware.usb.action.USB_STATE"));
+        boolean cable = s != null && s.getBooleanExtra("connected", false);
+        StringBuilder acc = new StringBuilder(), dev = new StringBuilder();
+        boolean reversed = false;
+        UsbAccessory[] l = usb.getAccessoryList();
+        if (l != null) for (UsbAccessory a : l)
+            acc.append(' ').append(a.getManufacturer()).append('/').append(a.getModel()).append(usb.hasPermission(a) ? " (ok)" : " (no permission)");
+        for (UsbDevice d : usb.getDeviceList().values()) {
+            if (d.getVendorId() == 0x2ca3) reversed = true;
+            dev.append(String.format(" %04x:%04x %s", d.getVendorId(), d.getProductId(), d.getProductName()));
+        }
+        String say = reversed ? "הכבל הפוך: החלף בין הקצה שבשלט לקצה שבטלפון"
+                : acc.length() > 0 ? "הטלפון מזהה את השלט"
+                : cable ? "יש חיבור, אבל השלט לא הציג את עצמו. כבה והדלק את השלט"
+                : "הטלפון לא מרגיש חיבור. נסה להפוך את הכבל";
+        String v = "?";
+        try {
+            v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            Log.i(TAG, "version: " + e.getMessage());
+        }
+        return say + "\nversion " + v + " · android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL
+                + "\nusb connected=" + cable + " configured=" + (s != null && s.getBooleanExtra("configured", false))
+                + " accessory=" + (s != null && s.getBooleanExtra("accessory", false))
+                + "\naccessories:" + (acc.length() > 0 ? acc : " none") + "\ndevices:" + (dev.length() > 0 ? dev : " none")
+                + "\nstate " + state + " · " + event + "\ndata " + head;
     }
 
     private synchronized void close() {
@@ -238,6 +303,15 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String read() {
             return sticks.line(state, name);
+        }
+
+        @JavascriptInterface
+        public String diag() {
+            try {
+                return report();
+            } catch (RuntimeException e) {
+                return "diag: " + e;
+            }
         }
 
         @JavascriptInterface
