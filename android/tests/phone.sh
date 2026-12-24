@@ -4,6 +4,7 @@ set -u
 cd "$(dirname "$0")/.."
 mkdir -p build/phone
 adb install -r build/drone-sim.apk || exit 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell am start -W -n com.farberniv.dronesim/.MainActivity
 ok=1
@@ -21,7 +22,7 @@ grep "DroneSim" build/phone/log.txt | tail -20
 # leaving with the home button must silence it, and coming back must bring the sound again
 if grep -q "page: ready" build/phone/log.txt; then
   say() { adb logcat -d | grep "page: sound" | tail -1; }
-  for t in 1 2 3; do adb shell input tap 1500 300; sleep 5; done
+  for t in 1 2 3; do adb shell input swipe 1500 300 1500 300 150; sleep 6; adb shell input keyevent 62; sleep 4; done
   adb exec-out screencap -p > build/phone/tapped.png
   adb shell input keyevent HOME
   for t in $(seq 1 12); do sleep 5; say | grep -q suspended && break; done
