@@ -1,0 +1,20 @@
+#!/bin/bash
+# installs the app on the virtual phone, waits until the game is ready and takes a picture
+set -u
+cd "$(dirname "$0")/.."
+mkdir -p build/phone
+adb install -r build/drone-sim.apk || exit 1
+adb logcat -c
+adb shell am start -W -n com.farberniv.dronesim/.MainActivity
+ok=1
+for i in $(seq 1 60); do
+  sleep 5
+  adb logcat -d > build/phone/log.txt
+  if grep -q "FATAL EXCEPTION" build/phone/log.txt; then grep -A20 "FATAL EXCEPTION" build/phone/log.txt; ok=0; break; fi
+  if grep -q "page: ready" build/phone/log.txt; then echo "game is ready after $((i*5)) s"; ok=2; break; fi
+done
+sleep 5
+adb exec-out screencap -p > build/phone/screen.png
+grep -E "DroneSim|chromium" build/phone/log.txt | tail -40
+adb shell pidof com.farberniv.dronesim || ok=0
+[ "$ok" = 2 ]
