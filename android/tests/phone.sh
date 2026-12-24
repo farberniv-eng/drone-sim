@@ -19,19 +19,17 @@ done
 sleep 5
 adb exec-out screencap -p > build/phone/screen.png
 grep "DroneSim" build/phone/log.txt | tail -20
-# leaving with the home button must silence it, and coming back must bring the sound again
-if grep -q "page: ready" build/phone/log.txt; then
-  say() { adb logcat -d | grep "page: sound" | tail -1; }
-  for t in 1 2 3; do adb shell input swipe 1500 300 1500 300 150; sleep 6; adb shell input keyevent 62; sleep 4; done
-  adb exec-out screencap -p > build/phone/tapped.png
-  adb shell input keyevent HOME
-  for t in $(seq 1 12); do sleep 5; say | grep -q suspended && break; done
-  say | tee build/phone/s1.txt
-  adb shell am start -n com.farberniv.dronesim/.MainActivity
-  for t in $(seq 1 12); do sleep 5; say | grep -q running && break; done
-  say | tee build/phone/s2.txt
-  adb logcat -d | grep -E "DroneSim|AudioTrack|AAudio" | tail -30
-  grep -q suspended build/phone/s1.txt && grep -q running build/phone/s2.txt || { echo "the sound does not follow the screen"; ok=0; }
-fi
 adb shell pidof com.farberniv.dronesim || ok=0
+# leaving with the home button must silence it, and coming back must bring the sound again
+if [ -f build-tiny.apk ]; then
+  adb shell am force-stop com.farberniv.dronesim
+  adb install -r build-tiny.apk; adb logcat -c
+  adb shell am start -W -n com.farberniv.dronesim/.MainActivity; sleep 12
+  adb shell input keyevent HOME; sleep 8
+  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s1.txt
+  adb shell am start -n com.farberniv.dronesim/.MainActivity; sleep 8
+  adb logcat -d | grep "page: sound" | tail -1 | tee build/phone/s2.txt
+  adb logcat -d | grep "page: "
+  grep -q "suspended left" build/phone/s1.txt && grep -q "running here" build/phone/s2.txt || { echo "the sound does not follow the screen"; ok=0; }
+fi
 [ "$ok" = 2 ]

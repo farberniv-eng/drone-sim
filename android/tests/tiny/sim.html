@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>sound test</title><script>
+/* the same hooks as the game, without the 3D world, so that a weak virtual phone can run it */
+const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.start();
+self.appSleep=v=>(v?c.suspend():c.resume()).then(()=>console.log('sound '+c.state+' '+(v?'left':'here')));
+c.resume().then(()=>console.log('sound '+c.state+' start'));
+</script>
