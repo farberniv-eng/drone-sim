@@ -1618,7 +1618,7 @@ document.addEventListener('visibilitychange',()=>Sound.away(document.hidden));ad
 /* ===================== sound, all made on the spot ===================== */
 const Sound={on:store.get('sound',true),c:null,
  /* the player left without closing: no sound until the game is on the screen again */
- away(v){if(v===this.gone)return;this.gone=v;if(v&&GAME.st==='play')GAME.pause();const c=this.c;if(c)(v?c.suspend():c.resume()).then(()=>{if(self.RCAPP)console.log('sound '+c.state)}).catch(()=>{})},
+ away(v){if(v===this.gone)return;this.gone=v;if(v&&GAME.st==='play')GAME.pause();const c=this.c;if(self.RCAPP&&!c)console.log('sound none');if(c)(v?c.suspend():c.resume()).then(()=>{if(self.RCAPP)console.log('sound '+c.state)}).catch(()=>{})},
  start(){if(this.gone)return;if(this.c){if(this.c.state==='suspended')this.c.resume().catch(()=>{});return}const A=self.AudioContext||self.webkitAudioContext;if(!A)return;try{const c=this.c=new A(),o=this.out=c.createGain();o.gain.value=this.on?.9:0;const k=c.createDynamicsCompressor();k.threshold.value=-16;k.ratio.value=5;o.connect(k);k.connect(c.destination);
   const n=c.createBuffer(1,c.sampleRate*3,c.sampleRate),d=n.getChannelData(0);let b=0;for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.noise=n;
   /* four motors: a buzzy tone at blade-pass speed, plus air noise */
