@@ -14,7 +14,7 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - name: Test the packet reader
         run: |
-          mkdir -p /tmp/t && javac -encoding UTF-8 -d /tmp/t android/src/com/farberniv/dronesim/Sticks.java android/tests/SticksTest.java
+          mkdir -p /tmp/t && javac -encoding UTF-8 -d /tmp/t android/src/com/farberniv/dronesim/Sticks.java android/src/com/farberniv/dronesim/Duml.java android/tests/SticksTest.java
           java -cp /tmp/t com.farberniv.dronesim.SticksTest
       - name: Keep the same signing key, so an update installs over the old app
         uses: actions/cache@v4

@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
     private static final String TAG = "DroneSim";
     private static final String ASK = "com.farberniv.dronesim.USB";
     private static final String HOME = "https://sim.local/";
-    private static final int NONE = 0, ASKING = 1, OPEN = 2, BUSY = 3;
+    static final int NONE = 0, ASKING = 1, OPEN = 2, BUSY = 3;
 
     private WebView web;
     private UsbManager usb;
@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private volatile String name = "";
     private ParcelFileDescriptor fd;
     private Thread reader;
+    private volatile Host host;
+    private Host last;
     private volatile String event = "-", head = "-", seen = "";
     private final Handler clock = new Handler(Looper.getMainLooper());
 
@@ -54,8 +56,10 @@ public final class MainActivity extends Activity {
         @Override
         public void run() {
             UsbAccessory a = remote();
-            String now = a == null ? "" : a.getManufacturer() + "/" + a.getModel();
-            if (a != null && state == NONE && (usb.hasPermission(a) || !now.equals(seen))) connect();
+            UsbDevice d = device();
+            String now = a != null ? a.getManufacturer() + "/" + a.getModel() : d != null ? d.getDeviceName() : "";
+            boolean may = a != null ? usb.hasPermission(a) : d != null && usb.hasPermission(d);
+            if (!now.isEmpty() && state == NONE && (may || !now.equals(seen))) connect();
             seen = now;
             clock.postDelayed(this, 1500);
         }
@@ -67,12 +71,18 @@ public final class MainActivity extends Activity {
             if (UsbManager.ACTION_USB_ACCESSORY_DETACHED.equals(i.getAction())) {
                 close();
                 state = NONE;
+            } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())) {
+                if (device() == null && host != null) {
+                    close();
+                    state = NONE;
+                }
             } else if (ASK.equals(i.getAction())) {
                 if (state == ASKING) state = NONE;
                 UsbAccessory a = remote();
-                boolean yes = a != null && usb.hasPermission(a);
+                UsbDevice d = device();
+                boolean yes = a != null ? usb.hasPermission(a) : d != null && usb.hasPermission(d);
                 event = yes ? "permission yes" : "permission no";
-                if (yes) open(a);
+                if (yes) connect();
             }
         }
     };
@@ -84,6 +94,7 @@ public final class MainActivity extends Activity {
         usb = (UsbManager) getSystemService(Context.USB_SERVICE);
         IntentFilter f = new IntentFilter(ASK);
         f.addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED);
+        f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(ear, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(ear, f);
         page();
@@ -199,11 +210,42 @@ public final class MainActivity extends Activity {
         return l[0];
     }
 
+    /** the same remote when the phone is the one that runs the cable */
+    private UsbDevice device() {
+        for (UsbDevice d : usb.getDeviceList().values()) if (d.getVendorId() == 0x2ca3) return d;
+        return null;
+    }
+
+    private PendingIntent answer() {
+        int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        return PendingIntent.getBroadcast(this, 0, new Intent(ASK).setPackage(getPackageName()), flags);
+    }
+
     private void connect() {
         if (state == OPEN) return;
         UsbAccessory a = remote();
         if (a == null) {
-            state = NONE;
+            UsbDevice d = device();
+            if (d == null) {
+                state = NONE;
+                return;
+            }
+            name = String.valueOf(d.getProductName()).replace(';', ' ');
+            if (usb.hasPermission(d)) {
+                if (host != null && host.isAlive() && state == BUSY) return;
+                close();
+                sticks.clear();
+                event = "device";
+                state = OPEN;
+                host = new Host(usb, d, sticks, (h, s) -> {
+                    if (host == h) state = s;
+                }, last);
+                last = host;
+                host.start();
+                return;
+            }
+            state = ASKING;
+            usb.requestPermission(d, answer());
             return;
         }
         name = String.valueOf(a.getModel()).replace(';', ' ');
@@ -212,8 +254,7 @@ public final class MainActivity extends Activity {
             return;
         }
         state = ASKING;
-        int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        usb.requestPermission(a, PendingIntent.getBroadcast(this, 0, new Intent(ASK).setPackage(getPackageName()), flags));
+        usb.requestPermission(a, answer());
     }
 
     private synchronized void open(UsbAccessory a) {
@@ -253,7 +294,7 @@ public final class MainActivity extends Activity {
         if (fd == mine) state = NONE;
     }
 
-    private static String hex(byte[] b, int n) {
+    static String hex(byte[] b, int n) {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < n; i++) s.append(String.format("%02x ", b[i] & 255));
         return s.toString();
@@ -265,14 +306,16 @@ public final class MainActivity extends Activity {
         boolean cable = s != null && s.getBooleanExtra("connected", false);
         StringBuilder acc = new StringBuilder(), dev = new StringBuilder();
         boolean reversed = false;
+        Host h = host;
         UsbAccessory[] l = usb.getAccessoryList();
         if (l != null) for (UsbAccessory a : l)
             acc.append(' ').append(a.getManufacturer()).append('/').append(a.getModel()).append(usb.hasPermission(a) ? " (ok)" : " (no permission)");
         for (UsbDevice d : usb.getDeviceList().values()) {
             if (d.getVendorId() == 0x2ca3) reversed = true;
-            dev.append(String.format(" %04x:%04x %s", d.getVendorId(), d.getProductId(), d.getProductName()));
+            dev.append(String.format(" %04x:%04x %s", d.getVendorId(), d.getProductId(), d.getProductName()))
+                    .append(usb.hasPermission(d) ? " (ok)" : " (no permission)").append(Host.shape(d));
         }
-        String say = reversed ? "הכבל הפוך: החלף בין הקצה שבשלט לקצה שבטלפון"
+        String say = reversed ? "הטלפון מזהה את השלט (דרך שנייה)"
                 : acc.length() > 0 ? "הטלפון מזהה את השלט"
                 : cable ? "יש חיבור, אבל השלט לא הציג את עצמו. כבה והדלק את השלט"
                 : "הטלפון לא מרגיש חיבור. נסה להפוך את הכבל";
@@ -286,10 +329,13 @@ public final class MainActivity extends Activity {
                 + "\nusb connected=" + cable + " configured=" + (s != null && s.getBooleanExtra("configured", false))
                 + " accessory=" + (s != null && s.getBooleanExtra("accessory", false))
                 + "\naccessories:" + (acc.length() > 0 ? acc : " none") + "\ndevices:" + (dev.length() > 0 ? dev : " none")
-                + "\nstate " + state + " · " + event + "\ndata " + head;
+                + "\nstate " + state + " · " + event
+                + (h == null ? "" : "\nlog " + h.log) + "\ndata " + (h == null ? head : h.head) + " · " + sticks.bytes + "b";
     }
 
     private synchronized void close() {
+        if (host != null) host.end();
+        host = null;
         ParcelFileDescriptor f = fd;
         fd = null;
         if (f != null) try {

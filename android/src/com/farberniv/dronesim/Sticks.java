@@ -10,8 +10,8 @@ final class Sticks {
     private static final int[] HEAD = {0x55, 0x1a, 0x04, 0xb1, 0x06, 0x02};
     private final byte[] buf = new byte[LEN];
     private int n;
-    long count;
-    long bytes;
+    volatile long count;
+    volatile long bytes;
     final int[] v = {1024, 1024, 1024, 1024, 1024, 0x10, 0};
 
     synchronized void feed(byte[] d, int len) {
@@ -47,6 +47,16 @@ final class Sticks {
         v[5] = buf[22] & 0xff;
         v[6] = buf[23] & 0xff;
         count++;
+    }
+
+    synchronized void sticks(int[] x) {
+        System.arraycopy(x, 0, v, 0, 5);
+        count++;
+    }
+
+    synchronized void buttons(int a, int b) {
+        v[5] = a;
+        v[6] = b;
     }
 
     /** state;count;right x;right y;left y;left x;wheel;buttons;buttons;bytes;name */
