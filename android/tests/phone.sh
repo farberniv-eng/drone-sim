@@ -38,5 +38,9 @@ if [ -f build-tiny.apk ]; then
     echo "try $n: not seen"; adb logcat -d | grep -i "dronesim" | grep -i "kill\|died\|crash\|FATAL" | tail -5
   done
   [ "$good" = 1 ] || { echo "the sound does not follow the screen"; ok=0; }
+  # a photo and a film from the game must be in the gallery of the phone, whole and finished
+  adb logcat -d | grep "page: \(gallery\|films\)" | tail -4
+  for k in images video; do adb shell content query --uri content://media/external/$k/media --projection _display_name:relative_path:_size:is_pending:mime_type; done | tee build/phone/gallery.txt
+  grep -q "test_photo.*DCIM/DroneSim.*is_pending=0" build/phone/gallery.txt && grep -q "test_film.*DCIM/DroneSim.*is_pending=0" build/phone/gallery.txt || { echo "the gallery is missing something"; ok=0; }
 fi
 [ "$ok" = 2 ]

@@ -3,4 +3,10 @@
 const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.start();
 let gone=false;const set=()=>{const w=gone;(w?c.suspend():c.resume()).then(()=>{console.log('sound '+c.state+' '+(w?'left':'here'));if(w!==gone)set()})};self.appSleep=v=>{gone=v;set()};
 c.resume().then(()=>console.log('sound '+c.state+' start'));
+/* the gallery of the phone: one photo and one short film go over the same bridge as in the game */
+(async()=>{const cv=document.createElement('canvas');cv.width=640;cv.height=360;const x=cv.getContext('2d');let n=0;const draw=()=>{x.fillStyle='hsl('+(n++*7%360)+',80%,50%)';x.fillRect(0,0,640,360)};draw();
+const send=async(name,b)=>{const r=RCAPP.saveStart(name,b.type);if(r!=='ok'){console.log('gallery '+name+' '+r);return}const d=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(b)});console.log('gallery '+name+' '+RCAPP.savePart(d)+' '+RCAPP.saveEnd(true)+' '+b.type+' '+b.size)};
+await send('test_photo.jpg',await new Promise(ok=>cv.toBlob(ok,'image/jpeg')));
+console.log('films '+(self.MediaRecorder?['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/webm;codecs=vp8,opus','video/webm;codecs=h264'].filter(t=>MediaRecorder.isTypeSupported(t)).join(' | '):'none')+' · '+navigator.userAgent);
+const t=setInterval(draw,33),r=new MediaRecorder(cv.captureStream(30)),L=[];r.ondataavailable=e=>L.push(e.data);r.onstop=async()=>{clearInterval(t);await send('test_film.webm',new Blob(L,{type:r.mimeType.split(';')[0]}))};r.start();setTimeout(()=>r.stop(),1800)})().catch(e=>console.log('gallery failed '+e));
 </script>

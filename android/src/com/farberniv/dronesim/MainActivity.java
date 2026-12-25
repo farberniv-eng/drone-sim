@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.hardware.usb.UsbAccessory;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
@@ -32,7 +33,7 @@ import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 
-/** The simulator in a full screen page, plus the one thing a page cannot do: read the remote through its upper socket. It only listens. */
+/** The simulator in a full screen page, plus the two things a page cannot do: read the remote through its upper socket (it only listens), and put photos and films into the gallery of the phone. */
 public final class MainActivity extends Activity {
     /** is the app on the screen now */
     private boolean shown;
@@ -44,6 +45,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private UsbManager usb;
     private final Sticks sticks = new Sticks();
+    private final Shelf shelf = new Shelf(this);
     private volatile int state = NONE;
     private volatile String name = "";
     private ParcelFileDescriptor fd;
@@ -211,6 +213,11 @@ public final class MainActivity extends Activity {
         });
     }
 
+    @Override
+    public void onRequestPermissionsResult(int code, String[] what, int[] r) {
+        if (code == Shelf.CODE) shelf.answered(r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED);
+    }
+
     private UsbAccessory remote() {
         UsbAccessory[] l = usb.getAccessoryList();
         if (l == null || l.length == 0) return null;
@@ -366,6 +373,35 @@ public final class MainActivity extends Activity {
             } catch (RuntimeException e) {
                 return "diag: " + e;
             }
+        }
+
+        @JavascriptInterface
+        public String saveStart(String name, String mime) {
+            return shelf.start(name, mime);
+        }
+
+        @JavascriptInterface
+        public boolean savePart(String piece) {
+            return shelf.part(piece);
+        }
+
+        @JavascriptInterface
+        public String saveEnd(boolean good) {
+            return shelf.end(good);
+        }
+
+        /** a photo or a film that is already in the gallery goes to a friend, through the phone's own list of apps */
+        @JavascriptInterface
+        public void share(String uri, String mime) {
+            if (uri == null || !uri.startsWith("content://media/")) return;
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(Intent.createChooser(i, "לשלוח לחבר"));
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "share", e);
+                }
+            });
         }
 
         @JavascriptInterface
