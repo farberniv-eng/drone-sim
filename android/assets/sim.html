@@ -1072,7 +1072,7 @@ void main(){vec3 P=vP,V=uEye.xyz-P,N=normalize(vN),o=vO;float L=length(V);V/=L;f
  else if(mt==10){float n=vn(o.xz*.9),k=h12(floor(o.xz*.55));alb=mix(vec3(.006,.022,.016),vec3(.02),step(.55,k));if(k>.86){alb=vec3(.62,.46,.20);me=.8;}ro=.45;}
  else if(mt==12){alb=vec3(.70,.27,.085);me=1.;ro=.34;N=normalize(N+vec3(0.,.55*sin(o.y*8.4)*fine,0.));ao*=.8+.2*sin(o.y*8.4+1.6);}
  else if(mt==13){alb=vec3(.84,.58,.02);ro=.40;}
- else if(mt==14){alb=vec3(.020,.021,.024);ro=.26;vec4 d=vec4(0.);if(abs(N.x)>.62)d=texture(tLab,vec2((o.x>0.?40.8-o.z:o.z+34.8)/75.6,(53.8-o.y)/44.8*.5));else if(N.y>.62)d=texture(tLab,vec2((o.z+34.8)/75.6,.5+(18.9-o.x)/37.8*.42));alb=mix(alb,pow(d.rgb,vec3(2.2)),d.a);N=normalize(N+near*.10*(vec3(vn(o.zy*.35),vn(o.xz*.4+3.),vn(o.xy*.4+9.))-.5));}
+ else if(mt==14){alb=vec3(.020,.021,.024);ro=.26;vec4 d=vec4(0.);vec3 ln=normalize(transpose(mat3(uMd))*N);/* the side of the pack itself, whichever way it flies */if(abs(ln.x)>.62)d=texture(tLab,vec2((o.x>0.?40.8-o.z:o.z+34.8)/75.6,(53.8-o.y)/44.8*.5));else if(ln.y>.62)d=texture(tLab,vec2((o.z+34.8)/75.6,.5+(18.9-o.x)/37.8*.42));alb=mix(alb,pow(d.rgb,vec3(2.2)),d.a);N=normalize(N+near*.10*(vec3(vn(o.zy*.35),vn(o.xz*.4+3.),vn(o.xy*.4+9.))-.5));}
  else if(mt==15){alb=uAcc;ro=.60;N=normalize(N+vec3(0.,.28*sin(o.y*31.4)*near*(1.-smoothstep(.02,.08,fwidth(o.y))),0.));}
  else if(mt==16){alb=uAcc*1.15+vec3(.02);me=1.;ro=.27;}
  else if(mt==17){alb=vec3(.56,.56,.57);me=1.;ro=.28;}

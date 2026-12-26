@@ -20,6 +20,9 @@ sleep 5
 adb exec-out screencap -p > build/phone/screen.png
 grep "DroneSim" build/phone/log.txt | tail -20
 adb shell pidof com.farberniv.dronesim || ok=0
+# how the icon looks on the phone: the app's own page in the settings, and the list of apps
+adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.farberniv.dronesim >/dev/null 2>&1; sleep 6; adb exec-out screencap -p > build/phone/icon-settings.png
+adb shell input keyevent HOME; sleep 4; adb shell input swipe 540 1900 540 500 300; sleep 5; adb exec-out screencap -p > build/phone/icon-apps.png
 # leaving with the home button must silence it, and coming back must bring the sound again
 if [ -f build-tiny.apk ]; then
   adb shell am force-stop com.farberniv.dronesim
