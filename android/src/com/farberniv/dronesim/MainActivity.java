@@ -126,7 +126,7 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
-            /** the page comes out of the app itself, nothing is loaded from the net */
+            /** the page and its files come out of the app itself; only the weather of now is asked from the net */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -138,6 +138,14 @@ public final class MainActivity extends Activity {
                         Log.e(TAG, "page is missing", e);
                     }
                 }
+                if ("sim.local".equals(u.getHost()) && u.getPath() != null && u.getPath().matches("/d/[A-Za-z0-9_.]+")) {
+                    try {
+                        return new WebResourceResponse(u.getPath().endsWith(".webp") ? "image/webp" : "text/plain", null, getAssets().open(u.getPath().substring(1)));
+                    } catch (IOException e) {
+                        Log.e(TAG, "file is missing " + u.getPath(), e);
+                    }
+                }
+                if ("api.open-meteo.com".equals(u.getHost()) && "https".equals(u.getScheme())) return null;
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
             }
 
